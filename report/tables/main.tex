@@ -1,0 +1,29 @@
+\begin{table*}[t]
+\centering\small
+\caption{Test performance pooled over five folds. 95\% intervals from 1,000 participant-level bootstrap resamples. $\Delta$C: concordance of \ours{} minus the model's, on the same resamples. Multi-seed models (three seeds) are scored on the seed-averaged forecast; $\pm$ is the SD of concordance over seeds. Best value per column in bold.}\label{tab:main}
+\begin{tabular}{@{}l l l l l l@{}}
+\toprule
+Model & Concordance & AUROC ($\le$3 steps) & ECE & Brier & $\Delta$C (ours $-$ model) \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Unseen puzzles (folds grouped by puzzle)}}\\
+\textbf{\ours{} (ours)} & \textbf{0.803} {\scriptsize [0.793, 0.813]} {\scriptsize $\pm$0.003} & \textbf{0.831} {\scriptsize [0.821, 0.840]} & \textbf{0.009} & \textbf{0.132} & --- \\
+Gradient boosting, graph + puzzle features & 0.802 {\scriptsize [0.792, 0.812]} & 0.828 {\scriptsize [0.819, 0.838]} & 0.013 & 0.136 & +0.001 {\scriptsize [$-$0.003, 0.005]} \\
+Gradient boosting, graph features & 0.774 {\scriptsize [0.763, 0.785]} & 0.803 {\scriptsize [0.792, 0.814]} & \textbf{0.009} & 0.138 & +0.029 {\scriptsize [0.023, 0.035]} \\
+Logistic regression, graph features & 0.773 {\scriptsize [0.762, 0.785]} & 0.804 {\scriptsize [0.794, 0.814]} & 0.017 & 0.140 & +0.029 {\scriptsize [0.024, 0.035]} \\
+Cox regression, graph features & 0.776 {\scriptsize [0.765, 0.788]} & 0.802 {\scriptsize [0.791, 0.813]} & 0.031 & 0.142 & +0.027 {\scriptsize [0.022, 0.033]} \\
+GRU on step sequence (no graph) & 0.775 {\scriptsize [0.764, 0.786]} {\scriptsize $\pm$0.001} & 0.804 {\scriptsize [0.794, 0.815]} & 0.010 & 0.139 & +0.028 {\scriptsize [0.022, 0.033]} \\
+Trap-state lookup & 0.741 {\scriptsize [0.732, 0.751]} & 0.775 {\scriptsize [0.766, 0.784]} & 0.015 & 0.142 & +0.062 {\scriptsize [0.053, 0.070]} \\
+Puzzle difficulty only & 0.678 {\scriptsize [0.665, 0.692]} & 0.694 {\scriptsize [0.681, 0.709]} & 0.022 & 0.178 & +0.125 {\scriptsize [0.114, 0.136]} \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Unseen participants (folds grouped by participant)}}\\
+\textbf{\ours{} (ours)} & 0.806 {\scriptsize [0.796, 0.818]} {\scriptsize $\pm$0.002} & 0.834 {\scriptsize [0.824, 0.843]} & 0.013 & \textbf{0.131} & --- \\
+Gradient boosting, graph + puzzle features & \textbf{0.810} {\scriptsize [0.800, 0.820]} & \textbf{0.837} {\scriptsize [0.828, 0.846]} & \textbf{0.005} & 0.132 & $-$0.003 {\scriptsize [$-$0.008, 0.001]} \\
+Gradient boosting, graph features & 0.778 {\scriptsize [0.767, 0.789]} & 0.806 {\scriptsize [0.796, 0.817]} & 0.006 & 0.138 & +0.029 {\scriptsize [0.023, 0.035]} \\
+Logistic regression, graph features & 0.776 {\scriptsize [0.765, 0.787]} & 0.806 {\scriptsize [0.796, 0.816]} & 0.018 & 0.139 & +0.031 {\scriptsize [0.025, 0.037]} \\
+Cox regression, graph features & 0.776 {\scriptsize [0.765, 0.788]} & 0.804 {\scriptsize [0.794, 0.815]} & 0.033 & 0.142 & +0.030 {\scriptsize [0.025, 0.036]} \\
+GRU on step sequence (no graph) & 0.776 {\scriptsize [0.766, 0.787]} {\scriptsize $\pm$0.001} & 0.805 {\scriptsize [0.795, 0.816]} & 0.008 & 0.139 & +0.031 {\scriptsize [0.025, 0.036]} \\
+Trap-state lookup & 0.770 {\scriptsize [0.762, 0.778]} & 0.801 {\scriptsize [0.793, 0.810]} & 0.020 & 0.136 & +0.037 {\scriptsize [0.029, 0.044]} \\
+Puzzle difficulty only & 0.682 {\scriptsize [0.669, 0.695]} & 0.698 {\scriptsize [0.685, 0.712]} & 0.015 & 0.178 & +0.125 {\scriptsize [0.113, 0.136]} \\
+\bottomrule
+\end{tabular}
+\end{table*}

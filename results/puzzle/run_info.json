@@ -1,0 +1,20 @@
+{
+ "scheme": "puzzle",
+ "coder": "claude-3-5-sonnet-20241022",
+ "models": [
+  "gnn_full",
+  "cox_graph",
+  "gbm_graph",
+  "gbm_graph_puzzle",
+  "gru_sequence",
+  "logreg_graph",
+  "puzzle_only",
+  "trap_state"
+ ],
+ "reference": "gnn_full",
+ "n_boot": 1000,
+ "snapshots": 27136,
+ "attempts": 4738,
+ "participants": 541,
+ "events": 8277
+}

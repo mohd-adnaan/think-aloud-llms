@@ -22,6 +22,7 @@ def load_trials(coder: str = DEFAULT_CODER) -> pd.DataFrame:
     df = (
         df.query("not practice")
         .query("choices != '[1,1,2,6]'")
+        .assign(orig_trial_index = lambda d: d["trial_index"]) # raw index, used to line up other coders' files
         .assign(trial_index = lambda d: d.groupby("pid").cumcount() + 1)
         .query("relevant == 1")
         .query("pid not in @exclude")

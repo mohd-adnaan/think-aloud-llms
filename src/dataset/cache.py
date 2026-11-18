@@ -1,5 +1,6 @@
 import pickle
 import pandas as pd
+from src.dataset.coders import aligned_trials
 from src.dataset.features import EDGE_COLS, NODE_COLS, featurize
 from src.dataset.folds import load_folds
 from src.dataset.load import DEFAULT_CODER, ROOT, load_trials
@@ -21,19 +22,23 @@ def attempts_path(coder: str = DEFAULT_CODER):
     return CACHE_DIR / f"attempts_v1{_suffix(coder)}.csv"
 
 def build(coder: str = DEFAULT_CODER):
-    trials = load_trials(coder)
+    # other coders are lined up with the Claude trials (same keys, labels and folds)
+    trials = load_trials(coder) if coder == DEFAULT_CODER else aligned_trials(coder)
     folds = load_folds().set_index(["pid", "trial_index"])
     snapshots, attempts, quotes = [], [], {}
 
     for r in trials.itertuples():
         a = snapshots_for_attempt(r.lm_code_translation, r.correct)
-        if a is None: # if didn't run, leave out
+        try: # a coder can write states the featurizer can't read (e.g. None); treat like code that didn't run
+            feats = [featurize(s.graph, s.current_state) for s in a.snapshots] if a is not None else None
+        except (ValueError, TypeError, ZeroDivisionError):
+            feats = None
+        if feats is None: # if didn't run, leave out
             attempts.append(dict(pid=r.pid, trial_index=r.trial_index, ran=False))
             continue
 
         fo = folds.loc[(r.pid, r.trial_index)]
-        for s in a.snapshots:
-            f = featurize(s.graph, s.current_state) # snapshots w/ features, labels, fold column
+        for s, f in zip(a.snapshots, feats): # snapshots w/ features, labels, fold column
             snapshots.append(dict(
                 pid=r.pid, trial_index=r.trial_index, puzzle=fo["puzzle"],
                 puzzle_fold=int(fo["puzzle_fold"]), participant_fold=int(fo["participant_fold"]),
@@ -82,6 +87,7 @@ def load_attempts(coder: str = DEFAULT_CODER) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    print(build()) # can be rebuilt b/c data deterministic
+    import sys
+    print(build(*sys.argv[1:2])) # can be rebuilt b/c data deterministic; optional coder name
     # cached dataset = one record per snapshot, vs attempts = one row per attempt
     # python -m src.dataset.cache

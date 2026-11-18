@@ -1,0 +1,78 @@
+{
+ "cfg": {
+  "censoring": "immediate",
+  "d": 64,
+  "layers": 3,
+  "hidden": 64,
+  "dropout": 0.1,
+  "lr": 0.001
+ },
+ "K": 10,
+ "runs": [
+  {
+   "model": "gnn_train_immediate",
+   "scheme": "puzzle",
+   "fold": 3,
+   "seed": 0,
+   "seconds": 18.9,
+   "best_val_c": 0.7037318310462222,
+   "epochs": 11,
+   "history": [
+    0.5886,
+    0.6823,
+    0.7037,
+    0.6362,
+    0.6611,
+    0.6463,
+    0.6481,
+    0.6549,
+    0.6605,
+    0.6337,
+    0.6409
+   ]
+  },
+  {
+   "model": "gnn_train_immediate",
+   "scheme": "puzzle",
+   "fold": 3,
+   "seed": 1,
+   "seconds": 18.4,
+   "best_val_c": 0.7005176222567349,
+   "epochs": 12,
+   "history": [
+    0.4481,
+    0.6978,
+    0.6454,
+    0.7005,
+    0.6645,
+    0.6278,
+    0.6801,
+    0.6517,
+    0.6197,
+    0.6257,
+    0.6764,
+    0.6621
+   ]
+  },
+  {
+   "model": "gnn_train_immediate",
+   "scheme": "puzzle",
+   "fold": 3,
+   "seed": 2,
+   "seconds": 14.0,
+   "best_val_c": 0.6950310456274365,
+   "epochs": 9,
+   "history": [
+    0.695,
+    0.661,
+    0.6528,
+    0.6617,
+    0.6431,
+    0.6452,
+    0.636,
+    0.6535,
+    0.6577
+   ]
+  }
+ ]
+}

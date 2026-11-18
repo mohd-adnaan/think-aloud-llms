@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering\small
+\caption{Offline tutoring simulation on unseen puzzles: one hint, the first time the forecast of solving within three steps drops below the threshold (never at step 0). Hit: share of attempts that time out that get a hint. Unneeded: share of solved attempts hinted within three steps of their solution. Lead: median steps left before the timeout when the hint fires.}\label{tab:hints}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Policy & Rule & Hit & Unneeded & Precision & Lead \\
+\midrule
+\ours{} & $p<0.05$ & 17\% & 0.6\% & 97\% & 4 \\
+ & $p<0.10$ & 68\% & 5.8\% & 93\% & 6 \\
+ & $p<0.20$ & 92\% & 16.5\% & 87\% & 7 \\
+ & $p<0.30$ & 97\% & 21.5\% & 85\% & 7 \\
+\addlinespace
+GBM + puzzle & $p<0.05$ & 19\% & 0.7\% & 96\% & 5 \\
+ & $p<0.10$ & 50\% & 3.2\% & 94\% & 6 \\
+ & $p<0.20$ & 85\% & 12.6\% & 89\% & 7 \\
+ & $p<0.30$ & 94\% & 19.1\% & 86\% & 7 \\
+\addlinespace
+Fixed step & step 3 & 95\% & 32.9\% & 76\% & 5 \\
+ & step 5 & 84\% & 16.2\% & 84\% & 4 \\
+ & step 7 & 65\% & 8.0\% & 89\% & 3 \\
+ & step 9 & 42\% & 3.8\% & 92\% & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}

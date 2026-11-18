@@ -1,0 +1,289 @@
+\section{Introduction}
+
+\subsection{Application: knowing when to help}
+Every tutor, human or automated, faces the same decision many times a session: should I step in now? Intelligent
+tutoring research calls this the \emph{assistance dilemma} \citep{koedinger2007assistance}. Hints given too early
+replace the productive struggle that builds understanding, while hints given too late leave the learner stuck, a
+pattern known as wheel-spinning that predicts disengagement \citep{beck2013wheel,gong2015wheelspinning}. A tutor
+that could estimate, after each move a learner makes, how likely that learner is to reach the answer on their own,
+and how soon, could hold back while progress is likely and step in when it is not.
+
+We study this decision on the Game of 24: given four numbers from 1 to 13, combine all of them with $+,-,\times,\div$
+to make 24. The task is short and well defined, has an exact solver, and is a standard probe of search in both people
+and language models \citep{newell1972human,yao2023tree}. Most importantly, the way people search for a solution can
+be observed. In think-aloud studies, participants say what they are trying as they go \citep{ericsson1993protocol}.
+\citet{wurgaft2025thinkaloud} scaled this method up: 640 participants solved ten puzzles each while thinking aloud,
+their speech was transcribed with Whisper \citep{radford2023robust}, and a language model (Claude 3.5 Sonnet)
+translated each transcript into a program that builds a \emph{search graph}. Each node is a state, meaning the
+multiset of numbers left. Each edge is an operation the person tried, and the program also records backtracks to
+earlier states and subgoals such as ``I need a 6 and a 4''. The released data contain 4,947 usable attempts after
+the authors' exclusions.
+
+\subsection{Problem and why a solution is needed}
+We ask: \emph{after each step of an attempt, will the person solve the puzzle, and how soon?} Signals a tutor
+already has, such as elapsed time, number of moves or error counts, ignore the structure of the search: whether
+the person keeps returning to the same dead state, whether the states they reach can still lead to 24, or whether
+they explore broadly or loop. Think-aloud graphs expose this structure. \citet{wurgaft2025thinkaloud} described the
+graphs in aggregate but did not forecast outcomes from them, and earlier work on problem-solving traces located where
+learners get stuck only after the fact \citep{supianto2016visualizations}. Knowledge tracing predicts correctness on
+the \emph{next} exercise from a sequence of past exercises \citep{corbett1994knowledge,piech2015deep}; it does not
+forecast progress \emph{within} a single attempt from the attempt's own search. To our knowledge, no model forecasts
+time to solution during an attempt from its search graph.
+
+We formulate the problem as \emph{dynamic survival prediction}, also called landmarking
+\citep{vanhouwelingen2007landmarking}. At step $t$ the model sees the search graph built from steps $1..t$ and outputs
+a distribution over how many more steps the person needs, including the possibility of not solving within the horizon.
+A tutor can then read off quantities such as the probability of solving within the next three steps.
+
+\subsection{Constraints}
+The application imposes five design constraints, which we state as measurable targets in \cref{sec:goals}:
+\begin{itemize}
+\item \textbf{Causal input.} At step $t$ the model may use only steps $1..t$. A tutor cannot see the future, and
+the coded graphs contain the solving step, so careless featurisation leaks the answer.
+\item \textbf{Censored outcomes.} 46.5\% of attempts end in a timeout (180\,s). For these we know only that no
+solution was found in the steps we saw. The model must learn from them, not drop them, and since timing out likely
+reflects struggling, conclusions must not hinge on treating timeouts as uninformative.
+\item \textbf{Variable, unordered graphs.} Graphs differ in size (1 to 28 states) and have no natural node order, so
+the encoder must be permutation invariant and must handle any size.
+\item \textbf{Calibration.} A tutor acts on a threshold, so a predicted 30\% must mean a 30\% observed rate
+\citep{guo2017calibration}.
+\item \textbf{Generalisation.} Accuracy must hold for puzzles and people not seen in training, and for graphs written
+by a different coder (another language model or a human).
+\end{itemize}
+
+\subsection{Approach and contributions}
+We propose \ours, a graph-sequence survival network. A graph isomorphism network with edge features
+\citep{xu2019powerful,hu2020strategies} embeds the search graph after every step. A gated recurrent unit
+\citep{cho2014learning} carries information across steps. A discrete-time hazard head \citep{gensheimer2019scalable}
+outputs the probability of solving at each of the next ten steps, and timed-out attempts enter the likelihood as
+right-censored. Our contributions are:
+\begin{enumerate}[label=(\roman*)]
+\item a leakage-free, step-level survival dataset of 27,136 graph snapshots built from the coded think-aloud data, with
+a safety check that refuses to execute any coder program outside a whitelist;
+\item \ours{} and a comparison against \nAlt{} alternatives run on identical folds: puzzle difficulty, a trap-state
+lookup, logistic and Cox regression, gradient boosting with and without puzzle features\ifllm, a sequence-only GRU and a
+zero-shot language model that is not the graph coder\else{} and a sequence-only GRU\fi;
+\item an evaluation built around the feedback on our proposal. It uses participant-level bootstrap intervals, reports
+performance by step position, tests how sensitive the results are to informative censoring, and runs an offline
+simulation of when a tutor's hints would fire at different forecast thresholds.
+\end{enumerate}
+
+\subsection{Measurable goals}\label{sec:goals}
+We fixed three goals in the proposal: \textbf{(G1)} beat every baseline in concordance with a paired 95\% interval
+above zero; \textbf{(G2)} expected calibration error below 0.05; \textbf{(G3)} lose at most 0.05 concordance relative to
+a random split when tested on unseen puzzles, unseen participants or graphs from another coder.
+
+\section{Methods}
+
+\subsection{Problem formulation}
+An attempt $i$ is an ordered sequence of actions decoded from its coder program: operations, backtracks and subgoals.
+A \emph{step} is one operation the person tried. Backtracks and subgoals change the graph but do not advance the step
+clock, so the model has a single, interpretable time axis. Let $n_i$ be the number of operations, $G_{i,t}$ the search
+graph after the $t$-th operation (including any backtracks or subgoals before it), and $s_i$ the first operation whose
+result is 24. For every step $t$ that is observed before the solution, we form one example
+$(G_{i,1},\dots,G_{i,t})$ with label $(\tau_{i,t},\delta_{i})$:
+\begin{itemize}
+\item solved attempts: $\delta_i=1$ and $\tau_{i,t}=s_i-t\ge 1$ for $t=1,\dots,s_i-1$; the snapshot sequence is cut
+before the solving step, so the answer is never an input;
+\item solved, but the solving step was never said aloud (35 attempts): $s_i=n_i+1$;
+\item timed out: $\delta_i=0$ and $\tau_{i,t}=n_i-t\ge 0$ for $t=1,\dots,n_i$: we know only that no solution appeared
+in the next $\tau_{i,t}$ steps.
+\end{itemize}
+The 104 timed-out attempts whose coded graph nevertheless reaches 24 (said aloud too late, or with a calculation the
+coder did not flag) are cut before that step and kept as censored; \cref{sec:res-censoring} checks that excluding
+them changes nothing. Given the history, the model outputs discrete hazards
+\begin{equation}
+h_{i,t}(k)=P\bigl(\tau_{i,t}=k \mid \tau_{i,t}\ge k,\, G_{i,1..t}\bigr),\quad k=1,\dots,K,
+\end{equation}
+with $K=10$ (86\% of attempts have at most 10 operations) and a final ``later'' bin. The survival function is
+$S_{i,t}(k)=\prod_{j\le k}\bigl(1-h_{i,t}(j)\bigr)$. A tutor reads two numbers from it: the probability of solving
+within three steps, $p_{i,t}=1-S_{i,t}(3)$ (three is the median length of a solved attempt), and a risk score
+$r_{i,t}=1-S_{i,t}(K)$ used for ranking.
+
+\subsection{Data and resources}
+\Cref{tab:data} summarises the data. We use the full-experiment release of \citet{wurgaft2025thinkaloud,prystawski2025repo}
+and replicate the authors' exclusions exactly. We drop practice trials and the repeated practice puzzle
+$[1,1,2,6]$, keep trials marked as relevant speech, and remove the 99 participants with at most half of their trials
+relevant. Trials over 181\,s count as unsolved, and response times are clipped at 180\,s. This leaves 4,947 attempts
+from 541 participants on 199 puzzles; 2,647 (53.5\%) were solved within the deadline. The primary graphs come from
+Claude 3.5 Sonnet. For robustness we also use the authors' DeepSeek-V3 and Llama-4-Maverick codings of the same
+transcripts, and two independent human codings of a 50-attempt subset. Every coding is aligned to the same
+attempts, labels and folds by participant and raw trial index.
+
+All models were trained on CPU. One \ours{} fit takes a median of \fitSeconds\,s on a single core, and the
+\nRuns{} fits behind the reported results took \totalHours{} core-hours in total, plus \nTuneFits{} fits for tuning. \ifllm The language-model baseline needs a GPU and runs on the Narval cluster of
+the Digital Research Alliance of Canada. \fi The implementation uses PyTorch \citep{paszke2019pytorch}, scikit-learn
+\citep{pedregosa2011scikit}, statsmodels \citep{seabold2010statsmodels} and NetworkX \citep{hagberg2008networkx}.
+
+\begin{table}[t]
+\centering\small
+\caption{Data after the authors' exclusions (Claude 3.5 Sonnet codings unless noted).}\label{tab:data}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Attempts / participants / puzzles & 4,947 / 541 / 199\\
+Solved within 180\,s & 2,647 (53.5\%)\\
+Operations (steps) / backtracks / subgoals & 30,105 / 15,527 / 571\\
+Operations per attempt, median (90th pct.) & 5 (11)\\
+Step-level examples (graph snapshots) & 27,136\\
+\quad of which from solved attempts & 8,277\\
+Snapshot size, mean states / edges & 7.4 / 5.4\\
+DeepSeek-V3 / Llama-4 snapshots & 26,171 / 28,549\\
+Human-coded subset (two coders) & 50 attempts\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{From transcripts to step-level graph snapshots}
+Each coder program calls a \texttt{GraphBuilder} with \texttt{explore\_operation}, \texttt{move\_to\_node} (backtrack)
+and \texttt{set\_subgoal} \citep{prystawski2025repo}. Because the programs are written by language models, we do not
+execute them blindly. A static check parses each program and allows only assignments and calls to these graph methods
+with literal arguments. Anything else, such as imports, loops, other function calls or attribute access on other
+objects, marks the attempt as failed. All 4,947 Claude programs pass; 49 DeepSeek and 24 Llama-4 programs are
+refused or fail to run. We replay the recorded actions and copy the graph after every operation. Compound operations
+such as ``$(9/3+1)\times 6$'' are split into sub-operations with intermediate states, as in the authors' builder.
+Each snapshot becomes a node-feature matrix, an edge list and an edge-feature matrix (\cref{tab:features}). An exact
+solver labels every state with whether 24 is still reachable and with the number of operation sequences that reach
+it. Unit tests check that no operation edge reaches 24 in any snapshot (the goal appears only as the root of a
+subgoal the person stated), that graphs only grow within an attempt, and that the stored quotes end where the
+graph ends.
+
+\begin{table}[t]
+\centering\small
+\caption{Inputs of \ours. All are computed from steps $1..t$ only.}\label{tab:features}
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+Node (10) & $\log(1+\text{visits})$; depth from start; reachable flag; numbers left; 24 reachable; $\log(1+\text{ways to reach 24})$; start, current, goal and subgoal flags\\
+Edge (9) & operator one-hot ($+,-,\times,\div$, other); subgoal edge; $\log(1+\text{tries})$; arithmetic correct; reverse direction\\
+Step (5) & $\log t$; $\log(1+\text{backtracks})$, $\log(1+\text{subgoals})$ so far; new backtracks and subgoals this step\\
+Puzzle (2) & $\log(1+\text{solution paths from the start})$; share of first moves that keep 24 reachable\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{The graph-sequence survival network}
+\Cref{fig:arch} shows the architecture.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.pdf}
+\caption{\ours. After every step, the search graph built so far is embedded by three GINE layers and pooled into a
+vector. A GRU runs over these vectors, together with step counters and puzzle difficulty, and a hazard head outputs
+the probability of solving at each of the next ten steps. Timed-out attempts enter the loss as right-censored.}
+\label{fig:arch}
+\end{figure*}
+
+\subsubsection{Graph encoder} Node features are projected to $d=64$ dimensions and updated by $L=3$ GINE layers
+(GIN with edge features; \citealp{xu2019powerful,hu2020strategies}):
+\begin{align}
+\mathbf{m}_v &= \textstyle\sum_{u\in\mathcal N(v)} \mathrm{ReLU}(\mathbf{h}_u + \mathbf{W}_e \mathbf{e}_{uv}),\nonumber\\
+\mathbf{h}_v &\leftarrow \mathrm{LN}\bigl(\mathbf{h}_v + \mathrm{MLP}((1+\epsilon)\mathbf{h}_v + \mathbf{m}_v)\bigr),
+\end{align}
+with dropout before the residual connection and layer normalisation (LN). Sum aggregation makes the layer as
+expressive as the one-dimensional Weisfeiler--Lehman test \citep{xu2019powerful}, which matters here because counts carry
+signal, for example how many children a dead state has. Each edge is used in both directions with a direction flag, so
+a state hears both from where it came from and from what was tried from it. The graph vector concatenates sum pooling
+(scaled by 1/10), mean pooling and the embedding of the current state. All three are invariant to node order and work
+for any graph size, which meets the third constraint.
+
+\subsubsection{Temporal encoder} A GRU with 64 hidden units reads, at each step, the graph vector together with five
+step counters and two puzzle-difficulty features (\cref{tab:features}). The GRU is causal by construction, so the state
+after step $t$ depends only on steps $1..t$. It can represent temporal patterns that a single snapshot cannot, such as
+how recently the person found a new state or how long they have been circling.
+
+\subsubsection{Survival head and loss} A dropout and linear layer map the GRU state to $K=10$ logits, and a sigmoid
+turns them into hazards $h_{i,t}(k)$. We maximise the discrete-time likelihood of \citet{gensheimer2019scalable}:
+\begin{multline}
+\ell_{i,t} = \delta_i\,\mathbb{1}[\tau\le K]\log h(\tau) \\
++ \sum_{k=1}^{K}\mathbb{1}\bigl[k<\tau\ \text{if}\ \delta_i=1;\ k\le\tau\ \text{if}\ \delta_i=0\bigr]\log\bigl(1-h(k)\bigr),
+\end{multline}
+averaged over all snapshots in a batch (indices $i,t$ dropped on the right-hand side). A solved attempt contributes the
+probability of solving exactly $\tau$ steps ahead. A timed-out attempt contributes only the probability of surviving
+the $\tau$ steps we saw, so it informs the model without being mislabelled as a failure. This meets the second
+constraint.
+
+\subsubsection{Training and model selection} We train with AdamW \citep{loshchilov2019decoupled} (gradient clipping
+at 5) in batches of 64 attempts for at most 60 epochs, stop early when the validation concordance has not improved for
+8 epochs, and keep the best epoch. Hyperparameters were chosen on validation folds only (\cref{sec:eval}): eight
+settings of width (32--128), depth (2--4 layers), dropout (0.1--0.3), learning rate ($10^{-3}$ or $2\times10^{-3}$) and
+weight decay ($10^{-4}$ or $10^{-3}$), each trained once on every validation fold of the puzzle split. Mean validation
+concordance varied by only \tuneRange{} across settings, and we kept the best one (\tuneBest; weight decay
+$10^{-4}$). The selected network has \nParams{} parameters. Every reported model is trained with three seeds.
+
+\subsection{Alternative solutions}\label{sec:baselines}
+All alternatives are trained and tested on the same snapshots and folds and write the same prediction format. Their
+hyperparameters are tuned on the same validation folds.
+\begin{enumerate}[label=\arabic*.]
+\item \textbf{Puzzle difficulty only}: logistic regression on the two puzzle features in \cref{tab:features}. It
+ignores everything the person does and measures how much of the task is the puzzle.
+\item \textbf{Trap-state lookup}, following the post-hoc analysis of where learners get stuck
+\citep{supianto2016visualizations}: the observed rate of solving within three steps from the current state in the
+training data, shrunk towards the rate for states with the same number of numbers and reachability. The shrinkage
+strength is tuned on validation.
+\item \textbf{Logistic regression} on 16 hand-crafted snapshot features: step; backtracks; subgoals; number of states and
+operation edges; maximum depth; mean and maximum branching; revisits; live and dead states; calculation errors; and
+reachability, depth, visits and numbers left at the current state.
+\item \textbf{Cox proportional hazards} \citep{cox1972regression} on the same features (three near-collinear features
+removed, Breslow ties), using the linear predictor as risk and the baseline hazard for $P(\le 3)$.
+\item \textbf{Gradient boosting} \citep{friedman2001greedy} on the same features, with and without the puzzle
+features. Learning rate, depth and number of trees are tuned on validation. With puzzle features, this is the
+strongest non-deep alternative.
+\item \textbf{Sequence GRU} without graph structure, as in deep knowledge tracing \citep{piech2015deep}: a GRU with 32
+units over seven per-step inputs (current reachability, numbers left, step, new backtracks, new subgoals, new errors,
+revisit flag), early-stopped on validation AUROC, three seeds.
+\ifllm\item \textbf{Language model}: Qwen2.5-7B-Instruct \citep{qwen2025qwen25} reads the puzzle and the quotes spoken up to
+step $t$ and answers whether the person will solve within three steps. The score is $P(\text{Yes})$ from the first
+answer token, recalibrated by Platt scaling \citep{platt1999probabilistic} fitted on the training folds. Following the
+proposal feedback, we do not use Claude 3.5 Sonnet, which wrote the graphs and would see its own coding decisions. The
+code refuses every model family that coded any graph used here.\fi
+\end{enumerate}
+Baselines 1, 2, 3, 5 and 6 are trained as classifiers for ``solve within three steps'' on the snapshots where that
+label is known; Cox and \ours{} use the full censored time-to-event information.
+
+\subsection{Evaluation}\label{sec:eval}
+\subsubsection{Splits} We use five folds grouped by puzzle, so that test puzzles are never seen in training (the primary
+setting), and separately five folds grouped by participant. Folds are balanced by number of attempts. For outer test
+fold $f$, fold $f{+}1 \bmod 5$ is the validation fold for early stopping and tuning, and the remaining three folds are
+for training. Every snapshot is predicted exactly once per seed, and metrics are pooled over the five test folds. To
+measure the cost of generalisation (G3), \ours{} is also trained on a random attempt-level split.
+
+\subsubsection{Metrics} We use four metrics.
+\begin{itemize}
+\item \emph{Concordance index} \citep{harrell1996multivariable} measures whether the model ranks who will solve sooner,
+using all censored information. A pair is comparable when the earlier time is an observed solve; a timeout at the same
+step also counts as comparable, and risk ties count one half.
+\item \emph{AUROC} for ``solves within the next three steps'' measures the decision a tutor makes, over snapshots
+where the label is known (a timeout with fewer than three observed steps left is excluded).
+\item \emph{Expected calibration error} (ECE, 10 equal-width bins; \citealp{guo2017calibration}) for that event.
+\item \emph{Brier score} for that event.
+\end{itemize}
+
+\subsubsection{Uncertainty} Steps within an attempt, and attempts within a person, are not independent. As the
+feedback asked, all intervals therefore come from a cluster bootstrap over the 541 participants (1,000 resamples;
+\citealp{field2007bootstrapping,efron1993introduction}). We implement it as multinomial weights on participants, which
+gives exactly the same estimates as copying rows; we verified this, and our concordance against lifelines, in unit
+tests. Model differences are paired: both models are scored on the same resamples, and we report the 95\% percentile
+interval of the difference together with the share of resamples in which ours is not better (a one-sided bootstrap
+$p$). Models trained with several seeds are evaluated on their seed-averaged forecast. We also report the mean and
+standard deviation over seeds.
+
+\subsubsection{By step position} Early steps are hardest to predict and matter most to a tutor, so we report every
+metric separately for steps 1, 2, 3, 4, 5 and 6 or more.
+
+\subsubsection{Censoring sensitivity} Treating a timeout as uninformative censoring assumes that people who timed out
+would have gone on like comparable people who did not. Timing out more likely reflects struggling. Following
+delta-adjusted sensitivity analyses \citep{jackson2014relaxing}, we fill in the unknown outcome of every timed-out
+snapshot under explicit assumptions and re-score all models. The assumptions range from solving $D=1$ step after the
+last step seen (the most favourable to strugglers), through $D=2,3,5,10$, to never solving. If a conclusion holds over
+the whole range, it does not depend on the assumption. We also retrain \ours{} under the two extreme assumptions.
+
+\subsubsection{Tutoring simulation} A simulated tutor reads the forecast after each step and gives one hint, the first
+time $p_{i,t}$ falls below a threshold $\theta\in\{0.05,\dots,0.5\}$. We report: the share of attempts that end in a
+timeout that receive a hint (hit rate); the share of solved attempts that receive an \emph{unneeded} hint, meaning the
+person solves within three steps of it; precision; and how many steps before the timeout the hint fires. The
+comparison is the forecast-free rule ``hint at step $k$''.
+
+\subsubsection{Robustness and ablations} The \ours{} models trained on Claude graphs (puzzle folds) are applied
+unchanged to the DeepSeek-V3, Llama-4 and human codings of their held-out attempts. Ablations retrain \ours{} without
+the graph encoder, without the GRU, without censored attempts, without each feature group (solver features; visit,
+retry and backtrack counts; edge features; puzzle difficulty), with the 16 hand-crafted features added, with
+timeouts treated as never solved or as solved at the next step, and with horizons $K=5$ and 15.

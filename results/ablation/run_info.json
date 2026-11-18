@@ -1,0 +1,25 @@
+{
+ "scheme": "puzzle",
+ "coder": "claude-3-5-sonnet-20241022",
+ "models": [
+  "gnn_full",
+  "gnn_full_K15",
+  "gnn_full_K5",
+  "gnn_hybrid",
+  "gnn_no_censoring",
+  "gnn_no_edges",
+  "gnn_no_graph",
+  "gnn_no_gru",
+  "gnn_no_puzzle",
+  "gnn_no_reach",
+  "gnn_no_revisits",
+  "gnn_train_immediate",
+  "gnn_train_never"
+ ],
+ "reference": "gnn_full",
+ "n_boot": 1000,
+ "snapshots": 27136,
+ "attempts": 4738,
+ "participants": 541,
+ "events": 8277
+}

@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering\small
+\caption{Generalisation of \ours{} (goal G3). Drop: concordance under the reference condition minus concordance under the test condition, on the same snapshots with paired participant-bootstrap 95\% intervals. Splits are compared with the random attempt-level split. Cross-coder rows apply the models trained on Claude graphs (puzzle folds), unchanged, to another coder's graphs of the same held-out attempts, and are compared with Claude graphs of exactly those attempts.}\label{tab:general}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrll@{}}
+\toprule
+Test condition & Attempts & C & Drop {\scriptsize [95\% CI]} \\
+\midrule
+Random split (reference) & 4,738 & 0.806 & --- \\
+Unseen puzzles & 4,738 & 0.803 & 0.004 {\scriptsize [0.001, 0.006]} \\
+Unseen participants & 4,738 & 0.806 & 0.000 {\scriptsize [$-$0.003, 0.002]} \\
+\addlinespace
+DeepSeek-V3 graphs & 4,559 & 0.795 & 0.003 {\scriptsize [$-$0.002, 0.009]} \\
+Llama-4 graphs & 4,637 & 0.804 & $-$0.002 {\scriptsize [$-$0.009, 0.004]} \\
+Human coder 1 graphs & 43 & 0.682 & 0.045 {\scriptsize [$-$0.040, 0.136]} \\
+Human coder 2 graphs & 45 & 0.679 & 0.054 {\scriptsize [0.001, 0.118]} \\
+\bottomrule
+\end{tabular}
+\end{table}

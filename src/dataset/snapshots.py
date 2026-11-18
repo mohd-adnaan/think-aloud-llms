@@ -2,8 +2,9 @@
 import copy
 import networkx as nx
 from dataclasses import dataclass, field
+from src.dataset.safe_code import is_safe_program
 from src.preproc.reasoning_graph import GraphBuilder
-from src.preproc.utils import run_code
+from src.preproc.utils import preprocess_response, run_code
 
 GOAL = (24,)
 
@@ -53,6 +54,9 @@ def _replay(actions):
 # make sure stop before op that reaches 24 so answer not in input
 def snapshots_for_attempt(code: str, correct: float):
     # AttemptSnapshots, none if coder code doesn't run
+    # coder output is untrusted: only exec programs that pass the GraphBuilder-only whitelist
+    if not isinstance(code, str) or not is_safe_program(preprocess_response(code, for_pretraining=False)):
+        return None
     g = run_code(code, for_pretraining=False)
     if not isinstance(g, GraphBuilder):
         return None

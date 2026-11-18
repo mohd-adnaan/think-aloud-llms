@@ -1,0 +1,154 @@
+\section{Results}
+
+\subsection{Comparison with the alternatives (G1)}
+\Cref{tab:main} and \cref{fig:main} give the test results. On unseen puzzles, \ours{} reaches a concordance of
+\cOursPuzzle{} \cOursPuzzleCI{} and an AUROC of \aOursPuzzle{} \aOursPuzzleCI{} for solving within three steps.
+That is a clear margin over \nBeaten{} of the \nAlt{} alternatives: the paired gain in concordance is \dcGruPuzzle{} over
+the sequence GRU, \dcCoxPuzzle{} over Cox regression, \dcLogregPuzzle{} over logistic regression and
+\dcGbmNoPuzzlePuzzle{} over gradient boosting on graph features. It rises to \dcTrapPuzzle{} over the trap-state
+lookup and \dcPuzzleOnlyPuzzle{} over puzzle difficulty alone, and every one of these intervals excludes zero.
+\ifllm The zero-shot language model, which reads what the person has said but sees no graph, reaches \cLlmPuzzle{}
+concordance and \aLlmPuzzle{} AUROC, \dcLlmPuzzle{} \dcLlmPuzzleCI{} below \ours. \fi
+Puzzle difficulty alone already reaches \cPuzzleOnlyPuzzle{}, so the attempt adds about 0.12 concordance on top of
+the puzzle.
+
+The strongest alternative is gradient boosting on the hand-crafted graph features plus puzzle difficulty
+(\cGbmPuzzle{}). Against it \ours{} ties in concordance: the difference is \dcGbmPuzzle{} \dcGbmPuzzleCI{}, and the
+one-sided bootstrap $p$ is \pcGbmPuzzle. For AUROC the difference is \daGbmPuzzle{} \daGbmPuzzleCI{}. \ours{} gives
+more accurate probabilities, with a Brier score of \bOursPuzzle{} against \bGbmPuzzle{} (difference \dbGbmPuzzle{}
+\dbGbmPuzzleCI). On unseen participants the order of the two flips but remains a tie (concordance
+\cOursParticipant{} against \cGbmParticipant; difference \dcGbmParticipant{} \dcGbmParticipantCI). The reported
+\ours{} forecast averages three seeds. A single seed reaches \cOursPuzzleSeedMean{} $\pm$ \cOursPuzzleSD{}
+concordance on unseen puzzles, slightly below the boosted trees. Goal G1 is therefore met against \nBeaten{} of the \nAlt{}
+alternatives but not against the strongest one: a graph network that learns its own features from raw search graphs
+matches, but does not beat, a well-tuned model on features we designed by hand for this task.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/main_comparison.pdf}
+\caption{Concordance and AUROC (solving within three steps) with 95\% participant-bootstrap intervals, on unseen
+puzzles (filled) and unseen participants (open). GBM: gradient boosting on the 16 hand-crafted graph features;
++ puzzle: with the two puzzle-difficulty features.}
+\label{fig:main}
+\end{figure}
+
+\input{tables/main}
+
+\subsection{Calibration (G2)}
+The expected calibration error of \ours{} is \eOursPuzzle{} on unseen puzzles and \eOursParticipant{} on unseen
+participants, well under the 0.05 target (G2 met). The reliability curve follows the diagonal across the whole range
+of predicted probabilities (\cref{fig:steps}c). Cox regression, whose probabilities come from a proportional-hazards
+baseline rather than being fitted to the three-step event, is the worst calibrated model (\eCoxPuzzle).
+
+\subsection{Performance by step position}
+Early steps are hardest to predict and matter most to a tutor, because a hint is most useful before the person has
+gone far down a dead end. \Cref{fig:steps}a shows concordance and AUROC for steps 1, 2, \dots, 6+. With one step seen,
+\ours{} reaches \cOursStepA{} concordance, against \cPuzzleOnlyStepA{} for puzzle difficulty and \cGruStepA{} for
+the sequence GRU. Concordance peaks at the second step (\cOursStepB), plausibly because by then most people who have found a
+promising line have said so. After that, performance stays flat around \cOursStepD--\cOursStepF{} up to
+the long attempts in the 6+ bucket. The concordance gap to gradient boosting is within $\pm$0.005 at every position,
+and the only significant difference in either metric is AUROC after the first step, where \ours{} is ahead.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[valign=t]{figures/by_step.pdf}\hfill
+\includegraphics[valign=t]{figures/calibration.pdf}
+\caption{(a, b) Concordance and AUROC on unseen puzzles by number of steps seen, with 95\% intervals.
+(c) Reliability of the predicted probability of solving within three steps (ten bins, bins with at least 30
+snapshots shown). ECE: \ours{} \eOursPuzzle, gradient boosting + puzzle \eGbmPuzzle, Cox \eCoxPuzzle.}
+\label{fig:steps}
+\end{figure*}
+
+\subsection{Sensitivity to informative censoring}\label{sec:res-censoring}
+\Cref{fig:censoring}a re-scores \ours{} and the strongest baseline after filling in what timed-out people would have
+done. The absolute concordance depends heavily on the assumption. For \ours{} it is \cOursImmediate{} if every
+timeout would have been solved on the very next step, \cOursPlusTen{} if solved ten steps later, and
+\cOursNever{} if never solved, against \cOursPuzzle{} under standard censoring. The ranking of models is more stable.
+Under ``never'', the assumption that matches the premise that timeouts reflect struggling, \ours{} beats every
+baseline including gradient boosting (\dGbmNever{} \dGbmNeverCI); the smallest gain over any baseline is
+\neverMinGain. Under every finite delay, gradient boosting ranks better (between \curveDiffMin{} and \dGbmPlusTen{}
+for \ours{} minus boosting).
+
+This reversal is informative rather than worrying. A finite delay $D$ assumes the person was exactly $D$ steps from
+solving when the clock ran out, so within a timed-out attempt the later steps are imputed as being \emph{closer} to a
+solution than the earlier ones. A model that has learned that long, unproductive searches are hopeless is penalised
+for exactly the behaviour the feedback describes as realistic. Under the immediate-solve extreme, \ours{} still beats
+\immBetterCount{} of the \nAlt{} alternatives, is level with \immTieCount{} and is behind \immWorseCount{}
+(\immWorseNames). Two further checks support the main analysis. First, removing the 139 attempts whose coded graph
+reaches 24 without a recorded solve, or whose solve was never said aloud, leaves the comparison unchanged
+(\cOursFlagged{} against \cGbmFlagged). Second, retraining \ours{} as if timeouts never solve, or solve immediately,
+costs \ablTrainNeverAbs{} and \ablTrainImmediateAbs{} concordance under standard censoring and worsens calibration
+(ECE \ablTrainNeverE{} and \ablTrainImmediateE; \cref{tab:ablation}). Treating
+timeouts as censored is therefore the right default for training.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[valign=t]{figures/censoring_sensitivity.pdf}\hfill
+\includegraphics[valign=t]{figures/hint_tradeoff.pdf}
+\caption{(a) Concordance when timed-out attempts are assumed to solve $D$ steps after the last step seen, or never;
+dashed lines are the standard censored estimates. (b) \ours{} minus gradient boosting on the same resamples; the
+shaded band is the interval under standard censoring. (c) Offline tutoring simulation: share of timed-out attempts
+that receive a hint against share of solved attempts that receive an unneeded one, as the forecast threshold
+varies, compared with the fixed rule ``hint at step $k$''.}
+\label{fig:censoring}
+\end{figure*}
+
+\subsection{Generalisation to new puzzles, people and coders (G3)}
+\Cref{tab:general} compares the test conditions. Trained on a random attempt-level split, \ours{} reaches
+\cOursRandom. Unseen puzzles cost \dropRandomPuzzle{} \dropRandomPuzzleCI{} and unseen participants
+\dropRandomParticipant{} \dropRandomParticipantCI{} (paired on the same snapshots). Applied without
+retraining to graphs written by other coders, the models trained on Claude graphs lose \dropCoderDeepSeekVThree{}
+\dropCoderDeepSeekVThreeCI{} on DeepSeek-V3 graphs and \dropCoderLlamaFourMaverick{} \dropCoderLlamaFourMaverickCI{}
+on Llama-4 graphs, relative to Claude graphs of the same attempts. Goal G3 is met for puzzles, participants and both
+language-model coders, with drops at most a tenth of the 0.05 budget. This robustness is not specific to learning
+from raw graphs: gradient boosting on the hand-crafted features transfers equally well (drops \dropGbmCoderDeepSeekVThree{}
+and \dropGbmCoderLlamaFourMaverick). The two human codings cover only 43 and 45 of
+the held-out attempts. Their drops (\dropCoderHumancoderOne{} and \dropCoderHumancoderTwo) sit at the budget and come
+with intervals about 0.15 wide. The human coders split the same transcripts into more steps than Claude
+(\humanOpsOne{} and \humanOpsTwo{} operations per attempt, against \claudeOpsHuman), and agree with it on the exact
+number of operations in only \humanSameOpsOne{} and \humanSameOpsTwo{} of attempts. Step counts and graph sizes,
+two of the model's inputs, therefore shift. With a 50-attempt subset we can neither confirm nor rule out a real drop.
+
+\input{tables/general}
+
+\subsection{What the model relies on}
+\Cref{tab:ablation} retrains \ours{} with one part removed or changed. Two inputs carry most of the signal.
+Without the graph encoder, a GRU over the step counters and puzzle difficulty loses \ablNoGraphAbs{} concordance.
+Without the solver features (whether 24 can still be reached from each state, and in how many ways) the full network
+loses \ablNoReachAbs. Learning from timeouts comes next: dropping timed-out attempts from training costs
+\ablNoCensoringAbs{} and raises the calibration error from \eOursPuzzle{} to \ablNoCensoringE. The GRU adds
+\ablNoGruAbs{} and the puzzle input \ablNoPuzzleAbs. Adding the 16 hand-crafted features to the network does not
+improve it (difference \ablHybrid, \ablHybridCI), so the network already extracts what they encode. Two input groups
+slightly hurt: without the edge features, or without the visit, retry and backtrack counts, concordance rises by
+\ablNoEdgesAbs{} and \ablNoRevisitsAbs. The validation folds point the same way (mean validation concordance
+\valCNoEdges{} and \valCNoRevisits{} against \valCFull), so a feature-selection step on validation data would probably
+have removed them. We did not run one, and report the model that was fixed before testing. The forecast horizon
+matters little: $K=15$ is level with $K=10$ (\ablFullKFifteen), and $K=5$ ranks slightly better (by
+\ablFullKFiveAbs). We kept the horizon set in the proposal, $K=10$, which covers 86\% of attempts in full.
+
+\input{tables/ablation}
+
+\subsection{Offline tutoring simulation}
+\Cref{fig:censoring}c and \cref{tab:hints} show when a tutor driven by the forecast would hint. With a threshold of
+0.10, \ours{} hints \hintHitOurs{} of the attempts that end in a timeout. The median hint comes at step
+\hintStepOurs{}, \hintLeadOurs{} steps before the timeout, and only \hintFaOurs{} of the people who go on to solve
+receive a hint they did not need (precision \hintPrecOurs). The forecast-free alternative, waiting a fixed number of
+steps, is much worse at the same false-alarm rate. At about 5\% unneeded hints, the fixed rule reaches
+\hitAtFiveFixed{} of the timeouts against \hitAtFiveOurs{} for \ours. Its hints also come late: the fixed rule with a
+comparable false-alarm rate fires at step \hintFixedK{}, a median of \hintLeadFixed{} steps before the end. At a
+matched false-alarm rate, \ours{} also reaches somewhat more timeouts than gradient boosting (\hitAtFiveOurs{} against
+\hitAtFiveGbm{} at 5\%; \hitAtTenOurs{} against \hitAtTenGbm{} at 10\%; interpolated, without intervals). A
+threshold on a calibrated forecast is therefore a usable trigger: it separates people who are stuck from people
+who are about to succeed, and it fires early enough to matter. \Cref{fig:example} shows the forecast for one real attempt. The person found a promising state at step~1,
+abandoned it, and tried two dead ends; the forecast fell below 0.10 at step~3, five steps before they timed out.
+
+\input{tables/hints}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/example_attempt.pdf}
+\caption{A timed-out attempt on 6~6~7~10 from a test fold. Top: the search graph after steps 1--4 with the spoken
+step above each. Bottom: \ours{}'s probability of solving within three steps after each step; a threshold of 0.10
+would trigger a hint at step~3.}
+\label{fig:example}
+\end{figure*}

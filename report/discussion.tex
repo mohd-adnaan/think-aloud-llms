@@ -1,0 +1,109 @@
+\section{Discussion and conclusions}
+
+\subsection{Did the design meet its constraints?}
+\Cref{tab:constraints} returns to the five constraints and three goals. The architecture meets its structural
+constraints by construction. Inputs are causal because the GRU only reads steps up to $t$ and every sequence is cut
+before the solving step; tests confirm that no operation in any snapshot reaches 24. Censored attempts are used through
+the likelihood rather than dropped, and dropping them instead costs \ablNoCensoringAbs{} concordance. The encoder is
+invariant to node order and handles graphs from 1 to 28 states. Calibration (G2) is comfortably met. Generalisation
+(G3) is met for unseen puzzles, unseen people and both machine coders. The human-coded check is too small to be
+conclusive. G1 is only partly met: \ours{} beats \nBeaten{} of the \nAlt{} alternatives by wide, significant margins but only ties
+gradient boosting on hand-crafted features plus puzzle difficulty.
+
+\begin{table}[t]
+\centering\small
+\caption{Constraints and goals from the proposal, and whether \ours{} meets them (unseen puzzles unless noted).}\label{tab:constraints}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{2.15cm}X>{\centering\arraybackslash}p{0.9cm}@{}}
+\toprule
+Constraint / goal & Evidence & Met\\
+\midrule
+Causal input & GRU reads steps $1..t$; sequences cut before the solve; leakage tests & yes\\
+Censored outcomes & censored likelihood; dropping timeouts costs \ablNoCensoringAbs{} C & yes\\
+Variable graphs & sum/mean pooling, 1--28 states & yes\\
+G1: beat every baseline & +\gainMinOthers{} to +\gainMaxOthers{} C over \nBeaten; tie with GBM + puzzle (\dcGbmPuzzle) & partly\\
+G2: ECE $<$ 0.05 & \eOursPuzzle{} (puzzles), \eOursParticipant{} (participants) & yes\\
+G3: drop $\le$ 0.05 & puzzles \dropRandomPuzzle, people \dropRandomParticipant, DeepSeek \dropCoderDeepSeekVThree, Llama-4 \dropCoderLlamaFourMaverick; humans inconclusive & yes\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Why does a graph network only tie boosted trees?}
+Three observations explain the tie. First, the task is dominated by a few strong signals. Puzzle difficulty alone
+gives 0.68 concordance, and whether the current state can still reach 24 is the single most useful input
+(\cref{tab:ablation}). Both are available to the boosted trees as hand-crafted features. Those 16 features were
+designed for this problem by people who had read the graphs: dead states, revisits, branching and the solver's
+verdict on the current state. They capture most of what a three-layer message-passing network can extract from
+graphs with a mean of 7.4 nodes: adding them to the network gains nothing, and the network's own edge-level detail
+and visit counts do not help either (\cref{tab:ablation}). Second, the attempts are short (median five steps). The GRU therefore has little
+history to exploit, which is consistent with the small cost of removing it. Third, the data contain about 4,700
+attempts with at least one step, a modest training set for a network compared with gradient boosting, which is known
+to excel on small tabular problems.
+
+The tie is still a useful result. \ours{} reaches the level of the best expert-designed pipeline without being told
+which graph properties matter. It produces a full, calibrated time-to-solution distribution rather than one
+probability. It has the lower Brier score, and, like the boosted trees, it transfers between coders with almost no loss. The tie also tells us where gains should come from: better inputs, such as finer
+timing and the words spoken, rather than more capacity.
+
+\subsection{Advantages and limitations}
+\textbf{Advantages.} One model produces a forecast after every step, for any horizon up to ten steps, in a form a
+tutor can threshold. It uses all attempts, including the 46.5\% that time out, and its probabilities are calibrated
+without post-hoc correction. It learns its own graph features, so a new kind of search graph, from another task or
+another coding scheme, needs no feature design. A fit takes under a minute on a laptop-class CPU, and inference is cheap
+enough for live use.
+
+\textbf{Limitations.}
+\begin{itemize}
+\item \emph{The step clock is not the wall clock.} The data contain no per-step timestamps, so we forecast in steps
+and cannot say how many seconds remain. A tutor would also want to know that someone has been silent for 40
+seconds.
+\item \emph{Coder noise.} Every input passes through a language model's reading of a transcript. Agreement between
+the coder and humans is moderate \citep{wurgaft2025thinkaloud}, and our human-coded robustness check rests on 50
+attempts.
+\item \emph{Censoring.} Under standard censoring and under the ``timeouts never solve'' extreme, \ours{} is at least
+as good as every baseline. Under assumptions that timed-out people were close to solving, gradient boosting ranks
+better. Our analysis bounds this dependence but cannot remove it.
+\item \emph{Seeds.} The tie with boosting relies on averaging three seeds; a single seed is slightly worse.
+\item \emph{Offline simulation.} The tutoring analysis counts when hints would fire. It does not measure whether a
+hint at that moment helps learning, which needs a live study.
+\item \emph{Single task.} The Game of 24 has an exact solver that provides the most useful feature. Other domains
+would need a substitute.
+\end{itemize}
+
+\subsection{Future work}
+The analysis points to four next steps:
+\begin{itemize}
+\item a competing-risks head that models the timeout as its own outcome \citep{lee2018deephit}, removing the
+independent-censoring assumption instead of bounding it;
+\item adding the spoken words, for example a small text encoder over each step's quote, to capture hesitation and
+self-correction that the graph does not record;
+\item stacking the network with the boosted trees: their risk scores correlate at \corrGnnGbm{} (Spearman), and a
+plain average of their ranks already reaches \cRankAverage{} on the test folds (exploratory, not tuned);
+\item a live, randomised study of forecast-triggered hints against fixed-time hints.
+\end{itemize}
+
+\subsection{Conclusion}
+We showed that a person's think-aloud search graph supports a useful forecast, after every step, of whether and
+when they will solve a problem. A graph-sequence survival network trained on censored outcomes reaches 0.80
+concordance on unseen puzzles, is well calibrated, transfers to graphs written by other language models, and ties
+the best expert-designed
+feature model while beating \nBeaten{} other alternatives. Its forecast, used as a hint trigger, reaches most people who are
+going to time out several steps before they do, while rarely interrupting people about to succeed.
+
+\section*{Contributions}
+Cher built the data pipeline (exclusions, step snapshots, features, folds, cache) and the baselines (puzzle only,
+trap state, logistic, Cox, gradient boosting, sequence GRU). Manuel was responsible for the graph-sequence survival
+network (architecture, training and tuning). Adnaan was responsible for the evaluation (bootstrap, censoring
+sensitivity, step-position and calibration analyses, cross-coder tests, hint simulation), the language-model
+baseline and the integration of the report and slides. Evans left the course after the proposal; his baselines were
+completed by Cher.
+
+\section*{Use of generative AI}
+In line with McGill's guidelines, we disclose that an AI assistant (Claude, Anthropic) was used to help write and
+debug code, run experiments and draft parts of the text. All design decisions, results and interpretations were
+checked by the authors, who take responsibility for the content.
+
+\section*{Code and data availability}
+Code, folds, all predictions and the scripts that regenerate every number and figure in this report:
+\texttt{github.com/mohd-adnaan/think-aloud-llms}, branch \texttt{final-project}. The think-aloud data are from
+\citet{wurgaft2025thinkaloud} (MIT licence).

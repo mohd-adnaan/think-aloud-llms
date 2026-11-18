@@ -1,0 +1,13 @@
+{
+ "scheme": "random",
+ "coder": "claude-3-5-sonnet-20241022",
+ "models": [
+  "gnn_full"
+ ],
+ "reference": "gnn_full",
+ "n_boot": 1000,
+ "snapshots": 27136,
+ "attempts": 4738,
+ "participants": 541,
+ "events": 8277
+}

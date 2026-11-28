@@ -31,32 +31,28 @@ G3: drop $\le$ 0.05 & puzzles \dropRandomPuzzle, people \dropRandomParticipant, 
 \subsection{Why does a graph network only tie boosted trees?}
 Three observations explain the tie. First, the task is dominated by a few strong signals. Puzzle difficulty alone
 gives 0.68 concordance, and whether the current state can still reach 24 is the single most useful input
-(\cref{tab:ablation}). Both are available to the boosted trees as hand-crafted features. Those 16 features were
-designed for this problem by people who had read the graphs: dead states, revisits, branching and the solver's
-verdict on the current state. They capture most of what a three-layer message-passing network can extract from
-graphs with a mean of 7.4 nodes: adding them to the network gains nothing, and the network's own edge-level detail
-and visit counts do not help either (\cref{tab:ablation}). Second, the attempts are short (median five steps). The GRU therefore has little
+(\cref{tab:ablation}). Both are available to the boosted trees, whose 16 features (dead states, revisits,
+branching, the solver's verdict on the current state) were designed for this problem. They capture most of what a
+three-layer network can extract from graphs with a mean of 7.4 nodes: adding them to the network gains nothing, and
+its own edge-level detail and visit counts do not help either. Second, the attempts are short (median five steps). The GRU therefore has little
 history to exploit, which is consistent with the small cost of removing it. Third, the data contain about 4,700
 attempts with at least one step, a modest training set for a network compared with gradient boosting, which is known
 to excel on small tabular problems.
 
-The tie is still a useful result. \ours{} reaches the level of the best expert-designed pipeline without being told
-which graph properties matter. It produces a full, calibrated time-to-solution distribution rather than one
-probability. It has the lower Brier score, and, like the boosted trees, it transfers between coders with almost no loss. The tie also tells us where gains should come from: better inputs, such as finer
-timing and the words spoken, rather than more capacity.
+The tie is still useful: \ours{} reaches the best expert-designed pipeline without being told which graph
+properties matter, gives a full calibrated distribution rather than one probability, and has the lower Brier score.
+Further gains should come from better inputs, such as finer timing and the spoken words, rather than capacity.
 
 \subsection{Advantages and limitations}
-\textbf{Advantages.} One model produces a forecast after every step, for any horizon up to ten steps, in a form a
-tutor can threshold. It uses all attempts, including the 46.5\% that time out, and its probabilities are calibrated
-without post-hoc correction. It learns its own graph features, so a new kind of search graph, from another task or
-another coding scheme, needs no feature design. A fit takes under a minute on a laptop-class CPU, and inference is cheap
-enough for live use.
+\textbf{Advantages.} One model gives a forecast after every step, for any horizon up to ten steps, in a form a tutor
+can threshold. It uses all attempts, including the 46.5\% that time out, and is calibrated without post-hoc
+correction. It learns its own graph features, so a new kind of search graph needs no feature design. A fit takes
+under a minute on a CPU, and inference is cheap enough for live use.
 
 \textbf{Limitations.}
 \begin{itemize}
-\item \emph{The step clock is not the wall clock.} The data contain no per-step timestamps, so we forecast in steps
-and cannot say how many seconds remain. A tutor would also want to know that someone has been silent for 40
-seconds.
+\item \emph{The step clock is not the wall clock.} The data contain no per-step timestamps, so we forecast in steps,
+not seconds, and cannot see silences.
 \item \emph{Coder noise.} Every input passes through a language model's reading of a transcript. Agreement between
 the coder and humans is moderate \citep{wurgaft2025thinkaloud}, and our human-coded robustness check rests on 50
 attempts.
@@ -92,7 +88,8 @@ going to time out several steps before they do, while rarely interrupting people
 
 \section*{Contributions}
 Cher built the data pipeline (exclusions, step snapshots, features, folds, cache) and the baselines (puzzle only,
-trap state, logistic, Cox, gradient boosting, sequence GRU). Manuel was responsible for the graph-sequence survival
+trap state, logistic, Cox, gradient boosting, sequence GRU). Cher and Manuel ran the exploratory analysis of puzzle
+difficulty and winning moves and drafted the structure of the presentation. Manuel was responsible for the graph-sequence survival
 network (architecture, training and tuning). Adnaan was responsible for the evaluation (bootstrap, censoring
 sensitivity, step-position and calibration analyses, cross-coder tests, hint simulation), the language-model
 baseline and the integration of the report and slides. Evans left the course after the proposal; his baselines were

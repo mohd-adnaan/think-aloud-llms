@@ -69,10 +69,9 @@ baseline including gradient boosting (\dGbmNever{} \dGbmNeverCI); the smallest g
 \neverMinGain. Under every finite delay, gradient boosting ranks better (between \curveDiffMin{} and \dGbmPlusTen{}
 for \ours{} minus boosting).
 
-This reversal is informative rather than worrying. A finite delay $D$ assumes the person was exactly $D$ steps from
-solving when the clock ran out, so within a timed-out attempt the later steps are imputed as being \emph{closer} to a
-solution than the earlier ones. A model that has learned that long, unproductive searches are hopeless is penalised
-for exactly the behaviour the feedback describes as realistic. Under the immediate-solve extreme, \ours{} still beats
+This reversal is informative rather than worrying. A finite delay $D$ says the person was exactly $D$ steps from
+solving when the clock ran out, so the later steps of a timed-out attempt are imputed as \emph{closer} to a solution,
+which penalises a model that has learned that long, unproductive searches are hopeless. Under the immediate-solve extreme, \ours{} still beats
 \immBetterCount{} of the \nAlt{} alternatives, is level with \immTieCount{} and is behind \immWorseCount{}
 (\immWorseNames). Two further checks support the main analysis. First, removing the 139 attempts whose coded graph
 reaches 24 without a recorded solve, or whose solve was never said aloud, leaves the comparison unchanged
@@ -103,11 +102,11 @@ on Llama-4 graphs, relative to Claude graphs of the same attempts. Goal G3 is me
 language-model coders, with drops at most a tenth of the 0.05 budget. This robustness is not specific to learning
 from raw graphs: gradient boosting on the hand-crafted features transfers equally well (drops \dropGbmCoderDeepSeekVThree{}
 and \dropGbmCoderLlamaFourMaverick). The two human codings cover only 43 and 45 of
-the held-out attempts. Their drops (\dropCoderHumancoderOne{} and \dropCoderHumancoderTwo) sit at the budget and come
-with intervals about 0.15 wide. The human coders split the same transcripts into more steps than Claude
-(\humanOpsOne{} and \humanOpsTwo{} operations per attempt, against \claudeOpsHuman), and agree with it on the exact
-number of operations in only \humanSameOpsOne{} and \humanSameOpsTwo{} of attempts. Step counts and graph sizes,
-two of the model's inputs, therefore shift. With a 50-attempt subset we can neither confirm nor rule out a real drop.
+the held-out attempts. Their drops (\dropCoderHumancoderOne{} and \dropCoderHumancoderTwo) sit at the budget with
+intervals about 0.15 wide. The humans split the same transcripts into more steps than Claude (\humanOpsOne{} and
+\humanOpsTwo{} operations per attempt, against \claudeOpsHuman; the same count in only \humanSameOpsOne{} and
+\humanSameOpsTwo{} of attempts), so step counts and graph sizes shift. With 50 attempts we can neither confirm nor rule
+out a real drop.
 
 \input{tables/general}
 
@@ -132,14 +131,12 @@ matters little: $K=15$ is level with $K=10$ (\ablFullKFifteen), and $K=5$ ranks 
 \Cref{fig:censoring}c and \cref{tab:hints} show when a tutor driven by the forecast would hint. With a threshold of
 0.10, \ours{} hints \hintHitOurs{} of the attempts that end in a timeout. The median hint comes at step
 \hintStepOurs{}, \hintLeadOurs{} steps before the timeout, and only \hintFaOurs{} of the people who go on to solve
-receive a hint they did not need (precision \hintPrecOurs). The forecast-free alternative, waiting a fixed number of
-steps, is much worse at the same false-alarm rate. At about 5\% unneeded hints, the fixed rule reaches
-\hitAtFiveFixed{} of the timeouts against \hitAtFiveOurs{} for \ours. Its hints also come late: the fixed rule with a
-comparable false-alarm rate fires at step \hintFixedK{}, a median of \hintLeadFixed{} steps before the end. At a
-matched false-alarm rate, \ours{} also reaches somewhat more timeouts than gradient boosting (\hitAtFiveOurs{} against
-\hitAtFiveGbm{} at 5\%; \hitAtTenOurs{} against \hitAtTenGbm{} at 10\%; interpolated, without intervals). A
-threshold on a calibrated forecast is therefore a usable trigger: it separates people who are stuck from people
-who are about to succeed, and it fires early enough to matter. \Cref{fig:example} shows the forecast for one real attempt. The person found a promising state at step~1,
+receive a hint they did not need (precision \hintPrecOurs). Waiting a fixed number of steps is much worse: at about
+5\% unneeded hints it reaches \hitAtFiveFixed{} of the timeouts against \hitAtFiveOurs{} for \ours, and it fires late
+(step \hintFixedK, a median of \hintLeadFixed{} steps before the end). At a matched false-alarm rate, \ours{} also
+reaches somewhat more timeouts than gradient boosting (\hitAtFiveOurs{} against \hitAtFiveGbm{} at 5\%;
+\hitAtTenOurs{} against \hitAtTenGbm{} at 10\%; interpolated, without intervals). A threshold on a calibrated forecast
+is therefore a usable trigger that fires early enough to matter. \Cref{fig:example} shows the forecast for one real attempt. The person found a promising state at step~1,
 abandoned it, and tried two dead ends; the forecast fell below 0.10 at step~3, five steps before they timed out.
 
 \input{tables/hints}
@@ -147,7 +144,7 @@ abandoned it, and tried two dead ends; the forecast fell below 0.10 at step~3, f
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/example_attempt.pdf}
-\caption{A timed-out attempt on 6~6~7~10 from a test fold. Top: the search graph after steps 1--4 with the spoken
+\caption{A timed-out attempt on 6~6~7~10 from a test fold. Top: the search graph after steps 1--3 with the spoken
 step above each. Bottom: \ours{}'s probability of solving within three steps after each step; a threshold of 0.10
 would trigger a hint at step~3.}
 \label{fig:example}

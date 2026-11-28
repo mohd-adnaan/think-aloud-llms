@@ -22,7 +22,7 @@ This branch (`final-project`) builds on Cher-Start (loader, snapshots, features,
 | `scripts/evaluate_all.sh` | every evaluation, figure, table and report number from the prediction files |
 | `scripts/narval_llm.sh` | SLURM job for the LLM baseline |
 | `report/` | LaTeX report (`report.tex` → `report.pdf`); numbers and tables are generated, never typed |
-| `presentation/` | `build_deck.py` → `ECSE552_Group6_presentation.pptx` (McGill template, 14 slides, speaker notes with speaker and timing on every slide: Adnaan 1–3 and 11–13, Cher 4–6, Manuel 7–10) |
+| `presentation/` | `build_deck.py` → `ECSE552_Group6_presentation.pptx`: 14 slides built on Cher & Manuel's outline (`template/ecse552_group6_edited_by_cher_manuel.pptx`; their titles, dataset charts and notes are kept), native diagrams via `deck_kit.py`, speaker notes with speaker and timing on every slide (Adnaan 1–3 and 12–14, Cher 4–7, Manuel 8–11); `speaker_script.md` is the rehearsal script. `build_deck_v1.py` is the earlier stand-alone deck |
 | `data/predictions/` | every model's test-fold predictions in the shared format |
 | `results/` | metrics, paired differences, hint tables, figures |
 

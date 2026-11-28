@@ -23,11 +23,15 @@ def main():
         F.fig_hints(["gnn_full", "gbm_graph_puzzle"])
         if (ROOT / "results/ablation/paired.csv").exists():
             F.fig_ablation()
+        F.fig_puzzle_difficulty()
         if slides:
+            F.fig_by_step(["gnn_full", "gbm_graph_puzzle", "gru_sequence", "puzzle_only"], metrics=("cindex",),
+                          stem="by_step_c")
+            F.fig_forecast_bars(*EXAMPLE)
             F.fig_example(*EXAMPLE, stem="example_graphs", only="graphs", steps_to_draw=3)
             F.fig_example(*EXAMPLE, stem="example_forecast", only="forecast")
         else:
-            F.fig_example(*EXAMPLE)
+            F.fig_example(*EXAMPLE, steps_to_draw=3)
     F.slide_mode(False)
     print("figures in", Path(F.FIG))
 

@@ -100,15 +100,44 @@ $S_{i,t}(k)=\prod_{j\le k}\bigl(1-h_{i,t}(j)\bigr)$. A tutor reads two numbers f
 within three steps, $p_{i,t}=1-S_{i,t}(3)$ (three is the median length of a solved attempt), and a risk score
 $r_{i,t}=1-S_{i,t}(K)$ used for ranking.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.pdf}
+\caption{Overview. (a) Each coder program is checked against a whitelist, replayed with the graph copied after every
+operation, cut before the solving step, labelled, and assigned to folds grouped by puzzle and by participant. (b)
+\ours: after every step the graph built so far is embedded by three GINE layers and pooled; a GRU runs over these
+vectors together with step counters and puzzle difficulty, and a hazard head outputs the probability of solving at
+each of the next ten steps. Shaded boxes are learned. Timed-out attempts enter the loss as right-censored.}
+\label{fig:arch}
+\end{figure*}
+
 \subsection{Data and resources}
-\Cref{tab:data} summarises the data. We use the full-experiment release of \citet{wurgaft2025thinkaloud,prystawski2025repo}
-and replicate the authors' exclusions exactly. We drop practice trials and the repeated practice puzzle
-$[1,1,2,6]$, keep trials marked as relevant speech, and remove the 99 participants with at most half of their trials
-relevant. Trials over 181\,s count as unsolved, and response times are clipped at 180\,s. This leaves 4,947 attempts
+\Cref{tab:data} summarises the data. We use the full-experiment release of \citet{wurgaft2025thinkaloud,prystawski2025repo}:
+640 participants solved ten puzzles each, and the 5,143 of these 6,400 trials whose transcripts contained
+task-relevant reasoning were coded into graph programs. We replicate the authors' exclusions exactly. We drop
+practice trials and the repeated practice puzzle $[1,1,2,6]$, keep trials marked as relevant speech, and remove the
+99 participants with at most half of their trials relevant. Trials over 181\,s count as unsolved, and response times are clipped at 180\,s. This leaves 4,947 attempts
 from 541 participants on 199 puzzles; 2,647 (53.5\%) were solved within the deadline. The primary graphs come from
 Claude 3.5 Sonnet. For robustness we also use the authors' DeepSeek-V3 and Llama-4-Maverick codings of the same
 transcripts, and two independent human codings of a 50-attempt subset. Every coding is aligned to the same
 attempts, labels and folds by participant and raw trial index.
+
+Before modelling, we checked what the data can support. Puzzle difficulty varies widely (\cref{fig:difficulty}): the
+share of attempts that solve a puzzle spans the whole range with a mild bimodal shape, \puzzlesBelowTwenty{} of the
+\nPuzzles{} puzzles were solved by fewer than one attempt in five, and \puzzlesAboveEighty{} by more than four in five.
+Difficulty alone is therefore a strong baseline, and the evaluation must hold out whole puzzles. The graphs also
+carry a signal about the search itself. About a third of successful attempts reach a state one operation away from
+24, against roughly one in twenty unsuccessful attempts, and unsuccessful attempts that reach such a state leave it
+without taking the winning operation more than 40\% of the time. Whether someone keeps pursuing a winning path is the
+kind of pattern a graph model can pick up.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/puzzle_difficulty.pdf}
+\caption{Share of attempts that solved each puzzle (\nPuzzles{} puzzles, after exclusions). Difficulty spans the
+whole range, so the puzzle alone predicts a lot, and test folds hold out whole puzzles.}
+\label{fig:difficulty}
+\end{figure}
 
 All models were trained on CPU. One \ours{} fit takes a median of \fitSeconds\,s on a single core, and the
 \nRuns{} fits behind the reported results took \totalHours{} core-hours in total, plus \nTuneFits{} fits for tuning. \ifllm The language-model baseline needs a GPU and runs on the Narval cluster of
@@ -134,8 +163,9 @@ Human-coded subset (two coders) & 50 attempts\\
 \end{table}
 
 \subsection{From transcripts to step-level graph snapshots}
-Each coder program calls a \texttt{GraphBuilder} with \texttt{explore\_operation}, \texttt{move\_to\_node} (backtrack)
-and \texttt{set\_subgoal} \citep{prystawski2025repo}. Because the programs are written by language models, we do not
+The release stores no graphs, only the programs that build them (\cref{fig:arch}a). Each coder program calls a
+\texttt{GraphBuilder} with \texttt{explore\_operation}, \texttt{move\_to\_node} (backtrack) and \texttt{set\_subgoal}
+\citep{prystawski2025repo}. Because the programs are written by language models, we do not
 execute them blindly. A static check parses each program and allows only assignments and calls to these graph methods
 with literal arguments. Anything else, such as imports, loops, other function calls or attribute access on other
 objects, marks the attempt as failed. All 4,947 Claude programs pass; 49 DeepSeek and 24 Llama-4 programs are
@@ -161,16 +191,8 @@ Puzzle (2) & $\log(1+\text{solution paths from the start})$; share of first move
 \end{table}
 
 \subsection{The graph-sequence survival network}
-\Cref{fig:arch} shows the architecture.
+\Cref{fig:arch}b shows the architecture.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/architecture.pdf}
-\caption{\ours. After every step, the search graph built so far is embedded by three GINE layers and pooled into a
-vector. A GRU runs over these vectors, together with step counters and puzzle difficulty, and a hazard head outputs
-the probability of solving at each of the next ten steps. Timed-out attempts enter the loss as right-censored.}
-\label{fig:arch}
-\end{figure*}
 
 \subsubsection{Graph encoder} Node features are projected to $d=64$ dimensions and updated by $L=3$ GINE layers
 (GIN with edge features; \citealp{xu2019powerful,hu2020strategies}):

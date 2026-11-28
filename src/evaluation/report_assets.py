@@ -340,7 +340,7 @@ def main():
             r"\setlength{\tabcolsep}{3.5pt}",
             r"\begin{tabular}{@{}llrrrr@{}}", r"\toprule", r"Policy & Rule & Hit & Unneeded & Precision & Lead \\",
             r"\midrule"]
-    for pol, g, rule_list in (("\\ours", ours, (0.05, 0.10, 0.20, 0.30)), ("GBM + puzzle", gbm, (0.05, 0.10, 0.20, 0.30)),
+    for pol, g, rule_list in (("\\ours", ours, (0.05, 0.10, 0.20)), ("GBM + puzzle", gbm, (0.05, 0.10, 0.20)),
                               ("Fixed step", fixed, (3, 5, 7, 9))):
         for i, rr in enumerate(rule_list):
             if rr not in g.index:
@@ -372,6 +372,14 @@ def main():
     from src.models.graph_survival import PUZZLE_IN, STEP_IN, GraphSurvivalNet
     net = GraphSurvivalNet(len(STEP_IN) + len(PUZZLE_IN), 10, d=b["hp"]["d"], layers=b["hp"]["layers"], hidden=b["hp"]["hidden"])
     M["nParams"] = f"{sum(q.numel() for q in net.parameters()):,}"
+
+    # exploratory data analysis (the team's dataset slides): how hard the puzzles are
+    from src.dataset.load import load_trials
+    rate = load_trials().groupby("choices").correct.mean()
+    M["nPuzzles"] = str(len(rate))
+    M["puzzlesBelowTwenty"] = str(int((rate < 0.2).sum()))
+    M["puzzlesAboveEighty"] = str(int((rate > 0.8).sum()))
+    M["puzzleRateMedian"] = f"{100 * rate.median():.0f}\\%"
 
     # exploratory: how much the network and the boosted trees agree, and a plain rank average of the two
     from scipy.stats import rankdata, spearmanr

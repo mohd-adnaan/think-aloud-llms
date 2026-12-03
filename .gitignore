@@ -171,4 +171,8 @@ cython_debug/
 .pypirc
 
 # just run python -m src.dataset.cache 
-data/cache/ 
+data/cache/
+
+# Rebuildable graph feature cache
+data/predictions/encoder_depth/store_v1.pkl
+results/encoder_depth/depth10_queue.lock

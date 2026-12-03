@@ -15,7 +15,9 @@ The full distribution p1..pK, p_later is saved next to it for the censoring / hi
   python -m src.models.graph_survival --variant full --schemes puzzle participant --seeds 0 1 2
 """
 import argparse
+import hashlib
 import json
+import pickle
 import time
 from fractions import Fraction
 from pathlib import Path
@@ -28,7 +30,7 @@ from torch.nn import functional as F
 
 from src.baselines.handcrafted import snapshot_features
 from src.baselines.puzzle_only import count_paths, puzzle_features
-from src.dataset.cache import load_dataset
+from src.dataset.cache import dataset_path, load_dataset
 from src.dataset.features import EDGE_COLS, NODE_COLS
 from src.dataset.folds import N_FOLDS
 from src.dataset.load import DEFAULT_CODER, ROOT
@@ -37,6 +39,27 @@ from src.evaluation.metrics import cindex
 
 OUT_DIR = ROOT / "data/predictions"
 N, E = NODE_COLS.index, EDGE_COLS.index
+
+
+def resolve_device(requested="auto"):
+    """Resolve an accelerator explicitly; a requested GPU never silently uses CPU.
+
+    PyTorch's cuda API is also the interface used by AMD ROCm builds.
+    """
+    if str(requested) == "auto":
+        requested = "cuda" if torch.cuda.is_available() else "cpu"
+    device = torch.device(requested)
+    if device.type not in ("cpu", "cuda"):
+        raise ValueError("Supported devices: auto, cpu, cuda, cuda:N (NVIDIA CUDA or AMD ROCm)")
+    if device.type == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError("GPU requested but unavailable. Install a GPU-enabled PyTorch build compatible "
+                               "with the GPU/driver in this project's .venv; CPU fallback is disabled.")
+        if device.index is not None and device.index >= torch.cuda.device_count():
+            raise ValueError(f"GPU index {device.index} is unavailable")
+        # Exercise the actual runtime before any expensive data preparation.
+        torch.empty(1, device=device).add_(1)
+    return device
 
 # ablations / variants: which inputs and parts the network gets
 VARIANTS = {
@@ -196,6 +219,13 @@ class Batch:
         self.B, self.L = len(atts), int(lens.max())
         self.sid = sid
 
+    def to(self, device):
+        """Transfer features and all indexing tensors; keep NumPy row IDs on CPU."""
+        for name, value in vars(self).items():
+            if isinstance(value, torch.Tensor):
+                setattr(self, name, value.to(device))
+        return self
+
 
 # ------------------------------------------------------------------ network
 class GINE(nn.Module):
@@ -215,13 +245,60 @@ class GINE(nn.Module):
         return self.norm(h + self.drop(self.mlp((1 + self.eps) * h + agg)))
 
 
-class GraphSurvivalNet(nn.Module):
-    def __init__(self, step_dim, K, d=64, layers=3, hidden=64, dropout=0.1, use_graph=True, use_gru=True):
+class GAT(nn.Module):
+    """Edge-aware multi-head graph attention with residual, ELU and normalization.
+
+    Edge features enter attention scores. Synthetic self-loop features are zero.
+    Implemented in torch so this branch does not require torch-geometric.
+    """
+    def __init__(self, d, edge_dim, dropout, heads=4):
         super().__init__()
+        if heads < 1 or d % heads:
+            raise ValueError("GAT width must be divisible by its positive head count")
+        self.heads, self.width, self.p = heads, d // heads, dropout
+        self.node = nn.Linear(d, d, bias=False)
+        self.edge = nn.Linear(edge_dim, d, bias=False)
+        self.att_src = nn.Parameter(torch.empty(heads, self.width))
+        self.att_dst = nn.Parameter(torch.empty(heads, self.width))
+        self.att_edge = nn.Parameter(torch.empty(heads, self.width))
+        for parameter in (self.att_src, self.att_dst, self.att_edge):
+            nn.init.xavier_uniform_(parameter)
+        self.bias = nn.Parameter(torch.zeros(d))
+        self.norm, self.drop = nn.LayerNorm(d), nn.Dropout(dropout)
+
+    def forward(self, h, src, dst, ea, return_attention=False):
+        n = len(h)
+        keep = src != dst
+        loops = torch.arange(n, device=h.device)
+        src, dst = torch.cat([src[keep], loops]), torch.cat([dst[keep], loops])
+        ea = torch.cat([ea[keep], ea.new_zeros((n, ea.shape[1]))])
+        z = self.node(h).view(n, self.heads, self.width)
+        edge = self.edge(ea).view(-1, self.heads, self.width)
+        score = F.leaky_relu((z[src] * self.att_src).sum(-1) +
+                            (z[dst] * self.att_dst).sum(-1) +
+                            (edge * self.att_edge).sum(-1), negative_slope=.2)
+        maximum = score.new_full((n, self.heads), -torch.inf)
+        maximum.scatter_reduce_(0, dst[:, None].expand_as(score), score.detach(), reduce="amax")
+        weight = torch.exp(score - maximum[dst])
+        total = weight.new_zeros((n, self.heads)).index_add_(0, dst, weight)
+        attention = weight / total[dst]
+        message = F.dropout(attention, self.p, self.training)[:, :, None] * z[src]
+        aggregate = z.new_zeros(z.shape).index_add_(0, dst, message).reshape(n, -1)
+        out = self.norm(h + self.drop(F.elu(aggregate + self.bias)))
+        return (out, (src, dst, attention)) if return_attention else out
+
+
+class GraphSurvivalNet(nn.Module):
+    def __init__(self, step_dim, K, d=64, layers=3, hidden=64, dropout=0.1, use_graph=True, use_gru=True,
+                 encoder="gine", heads=4):
+        super().__init__()
+        if encoder not in ("gine", "gat") or layers < 1:
+            raise ValueError("Choose gine/gat and a positive layer count")
         self.use_graph, self.use_gru, self.d = use_graph, use_gru, d
         if use_graph:
             self.inp = nn.Linear(len(NODE_IN), d)
-            self.convs = nn.ModuleList([GINE(d, len(EDGE_IN), dropout) for _ in range(layers)])
+            self.convs = nn.ModuleList([GINE(d, len(EDGE_IN), dropout) if encoder == "gine"
+                                       else GAT(d, len(EDGE_IN), dropout, heads) for _ in range(layers)])
         seq_in = (3 * d if use_graph else 0) + step_dim
         if use_gru:
             self.rnn = nn.GRU(seq_in, hidden, batch_first=True)
@@ -233,9 +310,9 @@ class GraphSurvivalNet(nn.Module):
         h = F.relu(self.inp(bt.x))
         for conv in self.convs:
             h = conv(h, bt.src, bt.dst, bt.ea)
-        tot = torch.zeros(bt.n_graphs, self.d).index_add_(0, bt.graph_id, h)
+        tot = h.new_zeros(bt.n_graphs, self.d).index_add_(0, bt.graph_id, h)
         mean = tot / bt.n_nodes.clamp(min=1)[:, None]
-        cur = torch.zeros(bt.n_graphs, self.d)
+        cur = h.new_zeros(bt.n_graphs, self.d)
         ok = bt.cur >= 0
         cur[ok] = h[bt.cur[ok]]
         return torch.cat([tot / 10, mean, cur], 1)
@@ -243,7 +320,7 @@ class GraphSurvivalNet(nn.Module):
     def forward(self, bt):
         z = torch.cat([self.embed(bt), bt.steps], 1) if self.use_graph else bt.steps
         if self.use_gru:
-            Z = torch.zeros(bt.B, bt.L, z.shape[1])
+            Z = z.new_zeros(bt.B, bt.L, z.shape[1])
             Z[bt.b, bt.pos] = z
             out = self.rnn(Z)[0][bt.b, bt.pos]
         else:
@@ -267,17 +344,19 @@ def train_labels(time, event, censoring):
 def survival_nll(logits, time, event):
     """Mean negative log-likelihood of a discrete-time hazard model with right censoring."""
     K = logits.shape[1]
-    k = torch.arange(1, K + 1)
+    time, event = time.to(logits.device), event.to(logits.device)
+    k = torch.arange(1, K + 1, device=logits.device)
     log_h, log_1mh = F.logsigmoid(logits), F.logsigmoid(-logits)
     ev = event.bool()
     survived = torch.where(ev[:, None], k[None, :] < time[:, None], k[None, :] <= time[:, None])
     ll = (log_1mh * survived).sum(1)
     hit = ev & (time <= K)
-    ll = ll + torch.where(hit, log_h.gather(1, (time.clamp(1, K) - 1)[:, None]).squeeze(1), torch.zeros(()))
+    ll = ll + torch.where(hit, log_h.gather(1, (time.clamp(1, K) - 1)[:, None]).squeeze(1), logits.new_zeros(()))
     return -ll.mean()
 
 
 def distribution(logits):
+    logits = logits.detach().cpu()
     h = torch.sigmoid(logits)
     surv = torch.cumprod(1 - h, 1)
     prev = torch.cat([torch.ones(len(h), 1), surv[:, :-1]], 1)
@@ -290,13 +369,15 @@ def predict(net, st, atts, cfg, hc, batch=256):
     sids, logits = [], []
     with torch.no_grad():
         for b in range(0, len(atts), batch):
-            bt = Batch(st, atts[b:b + batch], cfg, *hc)
-            logits.append(net(bt))
+            bt = Batch(st, atts[b:b + batch], cfg, *hc).to(next(net.parameters()).device)
+            logits.append(net(bt).cpu())
             sids.append(bt.sid)
     return np.concatenate(sids), torch.cat(logits)
 
 
-def fit(st, train_atts, val_atts, cfg, seed, K, max_epochs=60, patience=8, batch=64, lr=2e-3, verbose=False):
+def fit(st, train_atts, val_atts, cfg, seed, K, max_epochs=60, patience=8, batch=64, lr=2e-3, verbose=False,
+        device=None):
+    device = resolve_device(device if device is not None else cfg.get("device", "auto"))
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     hc_rows = st.snapshot_ids(train_atts)
@@ -305,7 +386,7 @@ def fit(st, train_atts, val_atts, cfg, seed, K, max_epochs=60, patience=8, batch
         (st.handcrafted.shape[1] if cfg.get("handcrafted") else 0)
     net = GraphSurvivalNet(step_dim, K, d=cfg.get("d", 64), layers=cfg.get("layers", 3), hidden=cfg.get("hidden", 64),
                            dropout=cfg.get("dropout", 0.1), use_graph=cfg.get("use_graph", True),
-                           use_gru=cfg.get("use_gru", True))
+                           use_gru=cfg.get("use_gru", True), encoder=cfg.get("encoder", "gine"), heads=cfg.get("heads", 4)).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=cfg.get("wd", 1e-4))
     t_all, e_all = train_labels(st.time, st.event, cfg.get("censoring", "censored"))
     if cfg.get("censoring") == "drop":   # ablation: no censored attempts in training
@@ -318,7 +399,7 @@ def fit(st, train_atts, val_atts, cfg, seed, K, max_epochs=60, patience=8, batch
         net.train()
         order = rng.permutation(train_atts)
         for b in range(0, len(order), batch):
-            bt = Batch(st, order[b:b + batch], cfg, *hc)
+            bt = Batch(st, order[b:b + batch], cfg, *hc).to(device)
             logits = net(bt)
             loss = survival_nll(logits, torch.from_numpy(t_all[bt.sid]), torch.from_numpy(e_all[bt.sid]))
             opt.zero_grad()
@@ -334,21 +415,38 @@ def fit(st, train_atts, val_atts, cfg, seed, K, max_epochs=60, patience=8, batch
             print(f"    epoch {epoch:2d} loss {loss.item():.3f} val C {c:.4f}", flush=True)
         if c > best + 1e-4:
             best, bad = c, 0
-            best_state = {k: v.clone() for k, v in net.state_dict().items()}
+            best_state = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
         else:
             bad += 1
             if bad >= patience:
                 break
     net.load_state_dict(best_state)
-    return net, hc, dict(best_val_c=float(best), epochs=len(hist), history=hist)
+    return net, hc, dict(best_val_c=float(best), epochs=len(hist), history=hist,
+                         device=str(device), device_name=torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU",
+                         torch_version=torch.__version__, cuda_version=torch.version.cuda, hip_version=torch.version.hip)
 
 
 def run(variant="full", schemes=("puzzle", "participant"), folds=range(N_FOLDS), seeds=(0, 1, 2), K=10,
-        hp=None, tag=None, other_coders=(), verbose=False, out_tag=None):
+        hp=None, tag=None, other_coders=(), verbose=False, out_tag=None, output_dir=None, device="auto"):
     cfg = {**VARIANTS[variant], **(hp or {})}
-    name = tag or (f"gnn_{variant}" + ("" if K == 10 else f"_K{K}"))
+    selected_device = resolve_device(device)
+    print(f"Training device: {selected_device}" +
+          (f" ({torch.cuda.get_device_name(selected_device)})" if selected_device.type == "cuda" else ""), flush=True)
+    prefix = "gat" if cfg.get("encoder", "gine") == "gat" else "gnn"
+    name = tag or (f"{prefix}_{variant}" + ("" if K == 10 else f"_K{K}"))
     file_tag = out_tag or name
-    st = Store()
+    out_dir = Path(output_dir) if output_dir is not None else OUT_DIR
+    # Optional feature-only cache for repeated fits in an isolated experiment directory.
+    # It contains no fitted scalers, parameters or labels transformed for training.
+    store_path = out_dir / "store_v1.pkl" if output_dir is not None else None
+    if store_path is not None and store_path.exists():
+        with store_path.open("rb") as fh:
+            cached = pickle.load(fh)
+        if cached["dataset_sha256"] != hashlib.sha256(dataset_path().read_bytes()).hexdigest():
+            raise ValueError("Stale graph Store cache: rebuild for the current dataset")
+        st = cached["store"]
+    else:
+        st = Store()
     others = {c: Store(c) for c in other_coders}
     rows, dists, logs, robust = [], [], [], {c: [] for c in other_coders}
     for scheme in schemes:
@@ -358,7 +456,8 @@ def run(variant="full", schemes=("puzzle", "participant"), folds=range(N_FOLDS),
             train = np.flatnonzero((af != f) & (af != (f + 1) % N_FOLDS))
             for seed in seeds:
                 t0 = time.time()
-                net, hc, info = fit(st, train, val, cfg, seed, K, lr=cfg.get("lr", 2e-3), verbose=verbose)
+                net, hc, info = fit(st, train, val, cfg, seed, K, lr=cfg.get("lr", 2e-3), verbose=verbose,
+                                    device=selected_device)
                 sid, lg = predict(net, st, test, cfg, hc)
                 p, p_later, surv = distribution(lg)
                 part = st.keys.iloc[sid].reset_index(drop=True)
@@ -392,17 +491,17 @@ def run(variant="full", schemes=("puzzle", "participant"), folds=range(N_FOLDS),
                 logs.append(dict(model=name, scheme=scheme, fold=f, seed=seed, seconds=round(time.time() - t0, 1), **info))
                 print(f"{name} {scheme} fold {f} seed {seed}: val C {info['best_val_c']:.4f} "
                       f"({info['epochs']} epochs, {time.time() - t0:.0f}s)", flush=True)
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / "dist").mkdir(exist_ok=True)
-    (OUT_DIR / "logs").mkdir(exist_ok=True)
-    save_predictions(pd.concat(rows, ignore_index=True), OUT_DIR / f"{file_tag}.csv")
-    pd.concat(dists, ignore_index=True).to_csv(OUT_DIR / "dist" / f"{file_tag}.csv.gz", index=False)
-    (OUT_DIR / "logs" / f"{file_tag}.json").write_text(json.dumps(dict(cfg={k: list(v) if isinstance(v, tuple) else v
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "dist").mkdir(exist_ok=True)
+    (out_dir / "logs").mkdir(exist_ok=True)
+    save_predictions(pd.concat(rows, ignore_index=True), out_dir / f"{file_tag}.csv")
+    pd.concat(dists, ignore_index=True).to_csv(out_dir / "dist" / f"{file_tag}.csv.gz", index=False)
+    (out_dir / "logs" / f"{file_tag}.json").write_text(json.dumps(dict(cfg={k: list(v) if isinstance(v, tuple) else v
                                                                        for k, v in cfg.items()}, K=K, runs=logs), indent=1))
     for c, parts in robust.items():
         if parts:
-            (OUT_DIR / "robustness").mkdir(exist_ok=True)
-            save_predictions(pd.concat(parts, ignore_index=True), OUT_DIR / "robustness" / f"{file_tag}_on_{c}.csv")
+            (out_dir / "robustness").mkdir(exist_ok=True)
+            save_predictions(pd.concat(parts, ignore_index=True), out_dir / "robustness" / f"{file_tag}_on_{c}.csv")
     return logs
 
 
@@ -416,10 +515,12 @@ if __name__ == "__main__":
     ap.add_argument("--hp", default="{}", help='JSON overrides, e.g. {"d": 32, "layers": 2}')
     ap.add_argument("--tag", default=None, help="model name in the prediction file")
     ap.add_argument("--out-tag", default=None, help="file name (default: the model name)")
+    ap.add_argument("--output-dir", type=Path, default=None)
+    ap.add_argument("--device", default="auto", help="auto/cpu/cuda/cuda:N; cuda also selects AMD ROCm")
     ap.add_argument("--other-coders", nargs="*", default=[])
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--threads", type=int, default=0, help="torch CPU threads (0 = default)")
     a = ap.parse_args()
     if a.threads:
         torch.set_num_threads(a.threads)
-    run(a.variant, a.schemes, a.folds, a.seeds, a.K, json.loads(a.hp), a.tag, a.other_coders, a.verbose, a.out_tag)
+    run(a.variant, a.schemes, a.folds, a.seeds, a.K, json.loads(a.hp), a.tag, a.other_coders, a.verbose, a.out_tag, a.output_dir, a.device)

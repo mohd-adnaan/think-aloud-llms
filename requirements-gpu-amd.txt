@@ -1,0 +1,5 @@
+# Optional GPU replacement for torch in the already configured project .venv.
+# Radeon 780M (gfx1103), Windows x64, Python 3.13; tested with the graph/GRU models.
+# https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/frameworks/pytorch/install.html
+--index-url https://stable.repo.amd.com/rocm/whl-next/
+torch[device-gfx1103]==2.14.0+rocm10.2.0

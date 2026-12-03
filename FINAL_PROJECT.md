@@ -77,3 +77,22 @@ bash scripts/evaluate_all.sh && (cd report && latexmk -pdf report.tex) && python
 ```
 
 The new model is then added to the tables, the report and the slides automatically.
+
+
+## GINE/GAT message-passing depth comparison
+
+The existing graph survival model now supports `encoder="gine"` (default) or `encoder="gat"`. The edge-aware GAT uses four heads and keeps the total embedding width at 64. Both encoders retain the causal GRU and survival likelihood. No PyTorch Geometric dependency is required.
+
+Run `python scripts/run_encoder_depth.py --device cuda --workers 1 --boot 1000` using the project `.venv`. If using the sibling worktree's environment, invoke `C:\codex\think-aloud-llms\.venv\Scripts\python.exe` explicitly. This compares 1–6 layers with five folds, seeds 0/1/2, puzzle and participant holdouts, and the existing early stopping. Completed new jobs are reused after validation; unfinished jobs are retrained. For evaluation only, add `--evaluate-only`. Outputs are isolated from the original results.
+
+Open `notebooks/Message_Passing_Depth_and_GAT.ipynb` (executed outputs) or `results/encoder_depth/report.html`. That directory also contains metrics, seed SDs, participant-bootstrap intervals, paired differences, by-step scores, horizon 3/4/5/6/8 scores, plots, run logs and protocol provenance. New predictions are in `data/predictions/encoder_depth/`. The original report's censoring sensitivity analyses are not rerun for every depth; horizon metrics use known outcomes.
+
+
+### GPU device selection
+
+Use `--device cuda` for NVIDIA CUDA or AMD ROCm. The depth runner defaults to GPU and one worker, and fails if a requested GPU is unavailable. Use `--device cpu --workers 8` explicitly for CPU. The model, batch/index tensors, pooling buffers, GRU buffers and survival loss use the selected device. Predictions return to CPU for NumPy evaluation. Each new fit records device name, PyTorch version and CUDA/HIP version in its JSON log. Saved CPU results can be resumed with GPU fits; the report records this mixed-backend limitation.
+
+
+### Queued 10-layer extension
+
+`scripts/queue_depth10.py` waits for the existing 1–6 layer runner to exit and validates its outputs before starting 60 additional GPU fits: GINE and GAT at depth 10, both holdouts, all five folds and three seeds. Queue state is in `results/encoder_depth/depth10_queue.json`; child logs are `depth10_training.log` and `depth10_evaluation.log`. It then regenerates the combined report for depths 1–6 and 10. Depths 7–9 are not included. To resume training manually, use `scripts/run_encoder_depth.py --depths 10 --training-only --device cuda --workers 1`, then evaluate with `--depths 1 2 3 4 5 6 10 --evaluate-only`. Use the project .venv executable.

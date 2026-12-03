@@ -1,0 +1,107 @@
+[
+  {
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "schemes": [
+      "puzzle",
+      "participant"
+    ],
+    "folds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "depths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "encoders": [
+      "gine",
+      "gat"
+    ],
+    "K": 10,
+    "horizon": 3,
+    "bootstrap": 1000,
+    "bootstrap_unit": "participant",
+    "bootstrap_seed": 552,
+    "hyperparameters": {
+      "d": 64,
+      "layers": 3,
+      "hidden": 64,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "encoder": "gat",
+      "heads": 4
+    },
+    "reuse": "All 360 fits run in this environment; completed new jobs resume after validation",
+    "source_sha256": {
+      "src\\models\\graph_survival.py": "2c96300c2d88eff3a827eaa6e84a7629d89bbe1ae7a5670f1798c4f3d06f0692",
+      "src\\evaluation\\metrics.py": "68b0beeda7e63548982d8e2653eaaae2db04952fd3635904741bba97c47abafb",
+      "scripts\\run_encoder_depth.py": "6284a62c6b43a2070247f20f8057b3e092f69839afa22cbedf8625dd5abaa437",
+      "data\\cache\\dataset_v1.pkl": "112c14af0795a7071b03768055f177fad1f827e7e6a41beb842fa7a9ea9ca164"
+    }
+  },
+  {
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "schemes": [
+      "puzzle",
+      "participant"
+    ],
+    "folds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "depths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "encoders": [
+      "gine",
+      "gat"
+    ],
+    "K": 10,
+    "horizon": 3,
+    "bootstrap": 1000,
+    "bootstrap_unit": "participant",
+    "bootstrap_seed": 552,
+    "hyperparameters": {
+      "d": 64,
+      "layers": 3,
+      "hidden": 64,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "encoder": "gat",
+      "heads": 4
+    },
+    "requested_device": "cuda",
+    "workers": 1,
+    "backend_note": "Resumed CPU results are retained; new fits record actual device and PyTorch version in run logs.",
+    "reuse": "360 fits total; completed new jobs resume after validation",
+    "source_sha256": {
+      "src\\models\\graph_survival.py": "ae0010db112d0cea2b3c1291eec86b2e83ee5733b0484b1cf0fdbc6353dc6895",
+      "src\\evaluation\\metrics.py": "68b0beeda7e63548982d8e2653eaaae2db04952fd3635904741bba97c47abafb",
+      "scripts\\run_encoder_depth.py": "14dd5143b511be52bb3a4b0e3af1509ec283806c6ee9816766f0fd932fd5b8f9",
+      "data\\cache\\dataset_v1.pkl": "112c14af0795a7071b03768055f177fad1f827e7e6a41beb842fa7a9ea9ca164"
+    }
+  }
+]

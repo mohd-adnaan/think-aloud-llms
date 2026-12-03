@@ -1,0 +1,38 @@
+[
+  {
+    "encoder": "gine",
+    "layers": 6,
+    "seconds": 11.732045700075105,
+    "peak_memory_mb": 103.43701171875,
+    "n_validation_snapshots": 337,
+    "best_val_c": 0.6440844700944386,
+    "epochs": 2,
+    "history": [
+      0.6441,
+      0.6415
+    ],
+    "device": "cuda",
+    "device_name": "AMD Radeon(TM) 780M",
+    "torch_version": "2.14.0+rocm10.2.0",
+    "cuda_version": null,
+    "hip_version": "7.17.26434"
+  },
+  {
+    "encoder": "gat",
+    "layers": 6,
+    "seconds": 0.6389148000162095,
+    "peak_memory_mb": 160.25537109375,
+    "n_validation_snapshots": 337,
+    "best_val_c": 0.675498426023085,
+    "epochs": 2,
+    "history": [
+      0.6755,
+      0.6677
+    ],
+    "device": "cuda",
+    "device_name": "AMD Radeon(TM) 780M",
+    "torch_version": "2.14.0+rocm10.2.0",
+    "cuda_version": null,
+    "hip_version": "7.17.26434"
+  }
+]
